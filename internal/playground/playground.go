@@ -97,10 +97,23 @@ type Series struct {
 
 // Result is the engine's verdict for one query.
 type Result struct {
-	QueryID             string  `json:"queryid"`
-	Query               string  `json:"query"`
-	Status              string  `json:"status"`
-	ConfidenceScore     float64 `json:"confidenceScore"`
+	QueryID string `json:"queryid"`
+	Query   string `json:"query"`
+	Status  string `json:"status"`
+	// ConfidenceScore is 1 - PValue, and only set for Detected. It is a
+	// significance score, not a probability; the page labels it that way.
+	ConfidenceScore float64 `json:"confidenceScore"`
+	// PValue is nil when the significance test did not run (InsufficientData,
+	// or no change point was found): that is not the same as a p-value of 0.
+	PValue *float64 `json:"pValue,omitempty"`
+	// SamplesBefore and SamplesAfter are the latency observations in each
+	// window around the deploy, ExecutionsBefore and ExecutionsAfter the calls
+	// behind them: what the engine checked against --min-samples and
+	// --min-executions.
+	SamplesBefore       int64   `json:"samplesBefore"`
+	SamplesAfter        int64   `json:"samplesAfter"`
+	ExecutionsBefore    int64   `json:"executionsBefore"`
+	ExecutionsAfter     int64   `json:"executionsAfter"`
 	MeanLatencyBefore   float64 `json:"meanLatencyBefore"`
 	MeanLatencyAfter    float64 `json:"meanLatencyAfter"`
 	LatencyChangeFactor float64 `json:"latencyChangeFactor"`
@@ -150,6 +163,11 @@ func Run(req Request) Response {
 			Query:               r.QueryText,
 			Status:              string(r.Status),
 			ConfidenceScore:     r.ConfidenceScore,
+			PValue:              r.PValue,
+			SamplesBefore:       r.SamplesBefore,
+			SamplesAfter:        r.SamplesAfter,
+			ExecutionsBefore:    r.ExecutionsBefore,
+			ExecutionsAfter:     r.ExecutionsAfter,
 			MeanLatencyBefore:   r.MeanLatencyBefore,
 			MeanLatencyAfter:    r.MeanLatencyAfter,
 			LatencyChangeFactor: r.LatencyChangeFactor,

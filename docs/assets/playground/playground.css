@@ -85,6 +85,9 @@
 #pgrr-playground .pgrr-bar { color: var(--md-code-hl-number-color); white-space: pre; }
 #pgrr-playground .pgrr-log { margin: 6px 0 0; color: var(--t-muted); min-height: 1.7em; }
 #pgrr-playground .pgrr-log:empty { display: none; }
+#pgrr-playground .pgrr-log.pgrr-fail { color: var(--t-bad); }
+#pgrr-playground .pgrr-comment-inline.pgrr-warn { color: var(--t-warn); }
+#pgrr-playground .pgrr-results.pgrr-stale { opacity: .55; transition: opacity .15s; }
 
 /* SQL files: more code-block cards, with an editable panel. */
 #pgrr-playground .pgrr-files .pgrr-term { margin: .75em 0; }
@@ -101,8 +104,43 @@
 #pgrr-playground textarea:focus-visible { outline-offset: 6px; }
 
 /* Output, shaped like `kubectl get`. */
-#pgrr-playground .pgrr-summary { margin: 4px 0 12px; color: var(--t-ok); }
-#pgrr-playground .pgrr-summary.pgrr-flagged { color: var(--t-bad); }
+#pgrr-playground .pgrr-summary { margin: 6px 0 10px; color: var(--t-ok); }
+#pgrr-playground .pgrr-summary.pgrr-tone-bad { color: var(--t-bad); }
+#pgrr-playground .pgrr-summary.pgrr-tone-warn { color: var(--t-warn); }
+
+/* Counts that double as the verdict filter, then search and order. */
+#pgrr-playground .pgrr-chips { display: flex; flex-wrap: wrap; gap: 4px 8px; margin: 6px 0 0; }
+#pgrr-playground .pgrr-chip {
+  appearance: none; margin: 0; padding: 0 10px; border: 1px solid var(--md-code-hl-color); border-radius: 8px; background: none;
+  color: var(--t-fg); font: inherit; cursor: pointer;
+}
+#pgrr-playground .pgrr-chip:hover:not(:disabled) { background: var(--md-code-hl-color); }
+#pgrr-playground .pgrr-chip[aria-pressed="true"] { background: var(--md-code-hl-color); border-color: currentColor; font-weight: 600; }
+#pgrr-playground .pgrr-chip:disabled { opacity: .45; cursor: default; }
+#pgrr-playground .pgrr-chip-n { font-variant-numeric: tabular-nums; }
+#pgrr-playground .pgrr-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin: 0 0 8px; }
+#pgrr-playground .pgrr-search, #pgrr-playground .pgrr-sort {
+  box-sizing: border-box; height: 1.6em; margin: 0; padding: 0 1ch; border: 0; border-radius: 4px;
+  background: var(--md-code-hl-color); color: var(--t-fg); font: inherit;
+}
+#pgrr-playground .pgrr-search { flex: 1 1 18ch; min-width: 0; max-width: 40ch; }
+#pgrr-playground .pgrr-search::placeholder { color: var(--t-muted); opacity: 1; }
+#pgrr-playground .pgrr-sort-label { color: var(--t-muted); white-space: nowrap; }
+#pgrr-playground .pgrr-count { margin-left: auto; color: var(--t-muted); font-variant-numeric: tabular-nums; }
+#pgrr-playground :is(.pgrr-search, .pgrr-sort, .pgrr-chip):focus-visible { outline: 2px solid var(--md-accent-fg-color, var(--pgrr-accent)); outline-offset: 2px; }
+#pgrr-playground .pgrr-linkbtn { appearance: none; margin: 0 0 0 1ch; padding: 0; border: 0; background: none; color: var(--md-code-hl-constant-color); font: inherit; text-decoration: underline; cursor: pointer; }
+
+/* A long list scrolls inside the card; the header stays put. */
+#pgrr-playground .pgrr-tablewrap { max-height: 24rem; overflow: auto; scrollbar-color: var(--pgrr-scrollbar) transparent; }
+#pgrr-playground .pgrr-tablewrap thead th { position: sticky; top: 0; z-index: 1; background-color: var(--pgrr-panel-bg); }
+#pgrr-playground .pgrr-table .pgrr-sub { display: block; font-size: .85em; color: var(--t-muted); }
+#pgrr-playground .pgrr-table .pgrr-short { color: var(--t-warn); }
+#pgrr-playground .pgrr-table .pgrr-none td { padding: 8px; color: var(--t-muted); }
+#pgrr-playground .pgrr-table .pgrr-none { cursor: default; }
+#pgrr-playground .pgrr-table .pgrr-none:hover { background: none; }
+#pgrr-playground .pgrr-notes { margin-top: 8px; }
+#pgrr-playground .pgrr-notes b { font-weight: 600; color: var(--t-fg); }
+#pgrr-playground .pgrr-chart.pgrr-hidden-row .pgrr-chart-title::after { content: " (hidden by the current search or filter)"; color: var(--t-warn); }
 #pgrr-playground .pgrr-error { color: var(--t-bad); }
 #pgrr-playground .pgrr-table { display: table; width: 100%; margin: 0; font: inherit; border-collapse: collapse; background: none; box-shadow: none; }
 #pgrr-playground .pgrr-table th {
@@ -112,7 +150,7 @@
 #pgrr-playground .pgrr-table td { padding: 4px 16px 4px 0; border: 0; text-align: left; vertical-align: baseline; }
 #pgrr-playground .pgrr-table .pgrr-q { width: 99%; }
 #pgrr-playground .pgrr-table .pgrr-val { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-#pgrr-playground .pgrr-table th:is(:nth-child(3), :nth-child(4), :nth-child(5)) { text-align: right; }
+#pgrr-playground .pgrr-table th:nth-child(n+3) { text-align: right; }
 #pgrr-playground .pgrr-table td:last-child, #pgrr-playground .pgrr-table th:last-child { padding-right: 8px; }
 #pgrr-playground .pgrr-table tbody tr { cursor: pointer; }
 #pgrr-playground .pgrr-table tbody tr:hover, #pgrr-playground .pgrr-table tr.pgrr-selected { background: var(--md-code-hl-color); }
@@ -127,6 +165,7 @@
 /* Chart, in the same panel. */
 #pgrr-playground .pgrr-chart { margin-top: 16px; padding-top: 12px; border-top: 1px dashed var(--md-code-hl-color); }
 #pgrr-playground .pgrr-chart-title::before { content: "# "; }
+#pgrr-playground .pgrr-window-counts .pgrr-short { color: var(--t-warn); }
 #pgrr-playground .pgrr-svg { display: block; width: 100%; height: auto; }
 #pgrr-playground .pgrr-axis, #pgrr-playground .pgrr-mark { font: 400 11px var(--md-code-font-family, ui-monospace, monospace); }
 #pgrr-playground .pgrr-axis { fill: var(--t-muted); }
@@ -169,6 +208,15 @@
   #pgrr-playground .pgrr-table td { padding: 0; text-align: left !important; border-radius: 0 !important; }
   #pgrr-playground .pgrr-table td:first-child { padding-left: 0; }
   #pgrr-playground .pgrr-table td[data-label]::before { content: attr(data-label) ": "; color: var(--t-muted); }
+}
+/* Fingers need bigger targets than a terminal's one-line rows. */
+@media (pointer: coarse), (max-width: 600px) {
+  #pgrr-playground .pgrr-opt input { box-sizing: border-box; height: 40px; min-width: 6ch; padding: 0 1.2ch; margin: 2px 0 2px 4px; }
+  #pgrr-playground .pgrr-run { min-height: 44px; padding: 8px 20px; }
+  #pgrr-playground .pgrr-chip { min-height: 40px; padding: 0 14px; }
+  #pgrr-playground .pgrr-search, #pgrr-playground .pgrr-sort { height: 40px; }
+  #pgrr-playground .pgrr-search { flex: 1 1 14ch; min-width: 0; }
+  #pgrr-playground .pgrr-table tr[data-queryid] { padding-top: 10px; padding-bottom: 10px; }
 }
 @media (prefers-reduced-motion: reduce) { #pgrr-playground * { transition: none !important; animation: none !important; } }
 
