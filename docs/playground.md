@@ -38,7 +38,25 @@ The chart shows one query's latency over the 22 simulated minutes. Two lines tel
 - **The dashed line** is `pg_stat_statements.mean_exec_time`, the average of every call since the counters were last reset. It moves slowly after a regression, and jumps for no reason after a reset.
 - **The solid line** is the mean latency of only the calls made since the previous scrape, derived from the cumulative `calls` and `total_exec_time` counters. This is what the engine analyses. See [Collector Internals](collector-internals.md) and [Detection Algorithm](detection-algorithm.md).
 
-The table gives the engine's verdict per query. `InsufficientData` means the query ran too rarely in one of the windows for either answer to be trustworthy; see `--min-samples` and `--min-executions` in the [Configuration Reference](configuration.md).
+The table gives the engine's verdict per query, and what that verdict rests on:
+
+| Column | What it is |
+|---|---|
+| Verdict | `Detected`, `NoRegression` or `InsufficientData`. They are three different answers; the summary line counts them separately and never reads an undecided query as clean. |
+| Before → after | Mean latency of the calls in the window before and after the deploy. |
+| Change | The factor between the two. |
+| p-value | From the Welch t-test at the change point the engine found. `-` when there was no change point to test, or too little data. |
+| Significance score | `1 − p`, shown only for `Detected`. It ranks how surprising the shift would be if nothing had changed. **It is not the probability that the regression is real, or that the deploy caused it.** |
+| Samples | The latency observations (and the calls behind them) before / after. A query is judged only with at least `--min-samples` observations and `--min-executions` calls in both windows. |
+
+`InsufficientData` means the query ran too rarely in one of the windows for either answer to be trustworthy; see `--min-samples` and `--min-executions` in the [Configuration Reference](configuration.md). The table says which window fell short.
+
+With many queries the table gets a verdict filter (the chips above it), a search over the SQL text (every word must match, case does not matter) and an order: severity (the default: `Detected`, then `InsufficientData`, then `NoRegression`, biggest change first), change factor, p-value, verdict or fewest executions. The rows scroll inside their own box. The chart keeps showing the query you selected while you filter, search, sort or run again, and says so when its row is filtered out.
+
+!!! note "More queries, more false positives"
+    The test is run once per query. At a 0.05 threshold, a hundred unaffected queries will flag a handful on noise alone, and a browser tab's timings are noisier than a server's. Look at the factor and the sample counts, not at the score alone. The engine also applies a false-discovery correction across queries, and that can demote a `Detected` verdict.
+
+Every setting is clamped to the range the engine accepts, and the field says what it used and why (for example, `--calls-per-scrape=100000` becomes 100, so a typo cannot freeze the tab).
 
 </div>
 
@@ -79,6 +97,15 @@ PGlite (PostgreSQL in WebAssembly)        Go engine compiled to WebAssembly
 <div class="pg-stage pg-cli-stage" hidden>
 <div id="pgrr-cli"></div>
 <script type="module" src="../assets/playground/playground-cli.js"></script>
+</div>
+
+## How it is tested
+
+<div class="pg-text" markdown="1">
+Besides the Go tests of `internal/playground` and the Node tests of the page's logic (`internal/playground/uitest/*.test.mjs`), a browser matrix drives the page with Playwright: a workload that is invalid or empty, parameters at, past and far past their limits, repeated and double-clicked runs, a phone-sized screen, keyboard-only use, 60 queries at once, and every way loading can fail (the CDN unreachable or answering 404 and then coming back, the engine or `wasm_exec.js` missing or corrupt, a browser without `DecompressionStream`, a slow CDN). Run it by hand; the header of `internal/playground/uitest/matrix.playwright.cjs` has the command.
+
+It does not cover Safari, Firefox or a real cluster, and the timings it sees are those of a headless Chromium.
+
 </div>
 
 ## Limits
