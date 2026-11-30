@@ -160,10 +160,21 @@ type PerformanceRegression struct {
 	// different from a p-value of zero. Because the change point is chosen from
 	// the same data the test then uses, it is optimistic: see
 	// docs/detection-algorithm.md.
-	PValue              *float64 `json:"pValue,omitempty"`
-	MeanLatencyBefore   float64  `json:"meanLatencyBefore"`
-	MeanLatencyAfter    float64  `json:"meanLatencyAfter"`
-	LatencyChangeFactor float64  `json:"latencyChangeFactor"`
+	PValue *float64 `json:"pValue,omitempty"`
+	// SamplesBefore and SamplesAfter are the latency observations the engine
+	// had in the window before and after the deploy, and ExecutionsBefore and
+	// ExecutionsAfter the calls behind them. They are what MinSamples and
+	// MinExecutions are checked against, filled in for every Status so that an
+	// InsufficientData result can say which window fell short. ExecutionsBefore
+	// and ExecutionsAfter stay zero when the samples carry no per-interval data
+	// (the executions floor is not checked then).
+	SamplesBefore       int64   `json:"samplesBefore,omitempty"`
+	SamplesAfter        int64   `json:"samplesAfter,omitempty"`
+	ExecutionsBefore    int64   `json:"executionsBefore,omitempty"`
+	ExecutionsAfter     int64   `json:"executionsAfter,omitempty"`
+	MeanLatencyBefore   float64 `json:"meanLatencyBefore"`
+	MeanLatencyAfter    float64 `json:"meanLatencyAfter"`
+	LatencyChangeFactor float64 `json:"latencyChangeFactor"`
 	// ExternalCauseSuspected hints that CPU/IO also shifted, so the deploy may not be the sole cause.
 	ExternalCauseSuspected bool `json:"externalCauseSuspected,omitempty"`
 	// AutoAbortTriggered is true if the owning PostgresWatch had auto-abort

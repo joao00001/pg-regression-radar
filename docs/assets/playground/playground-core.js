@@ -196,3 +196,64 @@ export async function simulate(pg, params, onProgress = () => {}) {
     await db.close();
   }
 }
+
+// ---- the verdict table: counting, ordering, filtering ----------------------
+//
+// An inconclusive query is not a clean one. The summary counts the three verdicts apart and
+// never words InsufficientData as "no regression".
+
+export function tally(results) {
+  const n = { Detected: 0, NoRegression: 0, InsufficientData: 0 };
+  for (const r of results) if (r.status in n) n[r.status]++;
+  return n;
+}
+
+export function summaryText(counts, total) {
+  const { Detected: d, InsufficientData: i } = counts;
+  if (total === 0) return { tone: 'warn', text: 'The engine found no queries to judge. The workload may not have run, or pg_stat_statements recorded nothing.' };
+  if (d > 0) {
+    return { tone: 'bad', text: `${d} of ${total} ${total === 1 ? 'query' : 'queries'} flagged as regressed.`
+      + (i ? ` ${i} could not be judged (InsufficientData), so ${i === 1 ? 'it is' : 'they are'} neither flagged nor cleared.` : '') };
+  }
+  if (i > 0) {
+    return { tone: 'warn', text: `No regression detected, but ${i} of ${total} ${total === 1 ? 'query' : 'queries'} could not be judged (InsufficientData): `
+      + `${i === 1 ? 'it ran' : 'they ran'} too rarely in a window. That is not the same as clean.` };
+  }
+  return { tone: 'ok', text: `No regression reported across ${total} ${total === 1 ? 'query' : 'queries'}.` };
+}
+
+const RANK = { Detected: 0, InsufficientData: 1, NoRegression: 2 };
+const thinnest = (r) => Math.min(r.executionsBefore ?? 0, r.executionsAfter ?? 0);
+const hasP = (r) => typeof r.pValue === 'number';
+const factorOf = (r) => (r.status === 'InsufficientData' ? -Infinity : r.latencyChangeFactor);
+
+export const SORTS = {
+  // Unresolved before clean: a query the engine could not judge needs a look before one it cleared.
+  severity: { label: 'Severity', cmp: (a, b) => RANK[a.status] - RANK[b.status] || factorOf(b) - factorOf(a) || thinnest(a) - thinnest(b) },
+  factor: { label: 'Change factor', cmp: (a, b) => factorOf(b) - factorOf(a) },
+  pvalue: { label: 'p-value', cmp: (a, b) => (hasP(a) ? a.pValue : Infinity) - (hasP(b) ? b.pValue : Infinity) },
+  status: { label: 'Verdict', cmp: (a, b) => RANK[a.status] - RANK[b.status] },
+  samples: { label: 'Fewest executions', cmp: (a, b) => thinnest(a) - thinnest(b) },
+};
+
+export function visibleResults(results, view) {
+  const words = view.q.toLowerCase().split(/\s+/).filter(Boolean);
+  const cmp = (SORTS[view.sort] ?? SORTS.severity).cmp;
+  return results
+    .filter((r) => view.filter === 'all' || r.status === view.filter)
+    .filter((r) => { const q = r.query.toLowerCase(); return words.every((w) => q.includes(w)); })
+    .sort((a, b) => cmp(a, b) || a.query.localeCompare(b.query));
+}
+
+// What a number box may hold. The browser's min and max on an <input> are only hints (typing past
+// them is allowed), and a value like 100000 calls per scrape would keep the tab busy for hours, so
+// whatever is typed is brought back into range, and the reader is told.
+export function clampValue(opt, raw, fallback) {
+  const text = String(raw ?? '').trim();
+  const n = Number(text);
+  if (text === '' || !Number.isFinite(n)) return { value: fallback, changed: true, why: `needs a number, using ${fallback}` };
+  let v = Math.min(opt.max, Math.max(opt.min, n));
+  v = opt.step >= 1 ? Math.round(v) : Math.round(v * 1e4) / 1e4;
+  if (v === n) return { value: v, changed: false, why: '' };
+  return { value: v, changed: true, why: `allowed range is ${opt.min} to ${opt.max}, using ${v}` };
+}

@@ -1,6 +1,6 @@
 // Docs playground UI. Loads lazily: nothing heavy is fetched until the reader
 // presses "Run simulation" (PGlite is about 5 MB gzipped, the engine about 1 MB).
-import { SCENARIOS, DEFAULTS, simulate } from './playground-core.js';
+import { SCENARIOS, DEFAULTS, simulate, tally, summaryText, visibleResults, SORTS, clampValue } from './playground-core.js';
 import { introOnView, typeLog, landResults, drawLines, reduced } from './playground-motion.js';
 
 const HERE = new URL('.', import.meta.url);
@@ -55,7 +55,12 @@ function loadEngine() {
       bytes = new Uint8Array(await new Response(stream).arrayBuffer());
     }
     const go = new globalThis.Go();
-    const { instance } = await WebAssembly.instantiate(bytes, go.importObject);
+    let instance;
+    try {
+      ({ instance } = await WebAssembly.instantiate(bytes, go.importObject));
+    } catch (err) {
+      throw new Error(`The engine file is damaged or incomplete (${err.message}). Reload the page; if it persists, the site needs to be rebuilt.`);
+    }
     go.run(instance); // runs until the page closes; exports pgrrAnalyse
     for (let i = 0; i < 100 && !globalThis.pgrrReady; i++) await new Promise((r) => setTimeout(r, 10));
     if (!globalThis.pgrrReady) throw new Error('The engine did not start.');
@@ -65,11 +70,16 @@ function loadEngine() {
 }
 
 let pgPromise;
+let pgAttempts = 0;
 function loadPostgres() {
   pgPromise ??= (async () => {
+    // A browser remembers a module import that failed for as long as the page
+    // lives, so a retry of the very same URL would fail again even after the
+    // network is back. A throwaway query string makes the retry a new request.
+    const tag = pgAttempts++ ? `?retry=${pgAttempts}` : '';
     const [core, ext] = await Promise.all([
-      import(/* @vite-ignore */ `${PGLITE_BASE}/index.js`),
-      import(/* @vite-ignore */ `${PGLITE_BASE}/contrib/pg_stat_statements.js`),
+      import(/* @vite-ignore */ `${PGLITE_BASE}/index.js${tag}`),
+      import(/* @vite-ignore */ `${PGLITE_BASE}/contrib/pg_stat_statements.js${tag}`),
     ]);
     return { PGlite: core.PGlite, pg_stat_statements: ext.pg_stat_statements };
   })();
@@ -86,6 +96,8 @@ const state = {
   running: false,
   result: null, // { request, response }
   selected: null,
+  // How the verdict table is looked at; it survives a new run.
+  view: { filter: 'all', q: '', sort: 'severity' },
   sqlOpen: false,
 };
 
@@ -127,17 +139,24 @@ function term(title, ...screen) {
 const prompt = (...kids) => h('div', { class: 'pgrr-line' }, h('span', { class: 'pgrr-ps' }, '$'), ' ', ...kids);
 
 function optionRow(opt, last) {
+  const note = h('span', { class: 'pgrr-comment-inline', 'aria-live': 'polite' }, opt.note);
   const input = h('input', {
     type: 'number', min: opt.min, max: opt.max, step: opt.step, value: state.params[opt.key],
     'aria-label': `${opt.flag} (${opt.note})`,
     style: `width:${String(opt.step < 1 ? 5 : 6)}ch`,
-    onchange: (e) => { const v = Number(e.target.value); if (Number.isFinite(v)) state.params[opt.key] = v; },
+    onchange: (e) => {
+      const r = clampValue(opt, e.target.value, DEFAULTS[opt.key]);
+      state.params[opt.key] = r.value;
+      e.target.value = r.value;
+      note.textContent = r.changed ? `${r.why}` : opt.note;
+      note.classList.toggle('pgrr-warn', r.changed);
+    },
   });
   return h('div', { class: `pgrr-opt${last ? ' pgrr-last' : ''}` },
     h('span', { class: 'pgrr-optmain' },
       h('span', { class: 'pgrr-flag' }, opt.flag), '=', input,
       h('span', { class: 'pgrr-bs', 'aria-hidden': 'true' }, last ? '' : ' \\')),
-    h('span', { class: 'pgrr-comment-inline' }, opt.note));
+    note);
 }
 
 function fileCard(f) {
@@ -206,12 +225,16 @@ function renderForm() {
 }
 
 const STATUS_MARK = { Detected: '✖', NoRegression: '✔', InsufficientData: '?' };
+const STATUSES = ['Detected', 'NoRegression', 'InsufficientData'];
 
 function badge(status) {
   return h('span', { class: `pgrr-badge pgrr-${status}` }, h('span', { 'aria-hidden': 'true' }, `${STATUS_MARK[status] ?? '•'} `), status);
 }
 
 const fmtMs = (v) => (v >= 100 ? v.toFixed(0) : v >= 1 ? v.toFixed(2) : v.toFixed(3));
+const fmtP = (p) => (p < 0.001 ? '<0.001' : p.toFixed(3));
+const hasP = (r) => typeof r.pValue === 'number';
+const fmtN = (n) => Number(n).toLocaleString('en-US');
 
 // A tiny JSON highlighter with the code blocks' token colours.
 function highlightJson(text) {
@@ -224,6 +247,54 @@ function highlightJson(text) {
     });
 }
 
+const nothing = (why) => h('span', { title: why }, h('span', { 'aria-hidden': 'true' }, '-'), h('span', { class: 'pgrr-sr' }, why));
+
+function resultRow(res, floors) {
+  const insufficient = res.status === 'InsufficientData';
+  const shortS = (n) => n < floors.minSamples;
+  const shortE = (n) => n < floors.minExecutions;
+  const warn = (bad) => (bad ? 'pgrr-short' : '');
+  const tr = h('tr', {
+    class: res.queryid === state.selected ? 'pgrr-selected' : '', 'data-queryid': res.queryid,
+    tabindex: 0, 'aria-selected': String(res.queryid === state.selected),
+    onclick: () => select(res.queryid),
+    onkeydown: rowKeys,
+  },
+  h('td', {}, badge(res.status)),
+  h('td', { class: 'pgrr-q' }, h('code', {}, res.query)),
+  h('td', { class: 'pgrr-val', 'data-label': 'mean' }, insufficient ? nothing('not compared: too little data') : `${fmtMs(res.meanLatencyBefore)} → ${fmtMs(res.meanLatencyAfter)} ms`),
+  h('td', { class: 'pgrr-val', 'data-label': 'change' }, insufficient ? nothing('not compared: too little data') : `×${res.latencyChangeFactor.toFixed(2)}`),
+  h('td', { class: 'pgrr-val', 'data-label': 'p-value' }, hasP(res) ? fmtP(res.pValue)
+    : nothing(insufficient ? 'not tested: too little data' : 'not tested: no change point found')),
+  h('td', { class: 'pgrr-val', 'data-label': 'significance score' }, res.status === 'Detected' ? res.confidenceScore.toFixed(3)
+    : nothing(insufficient ? 'not scored: too little data' : 'not scored: not detected')),
+  h('td', { class: 'pgrr-val pgrr-n', 'data-label': 'samples before / after' },
+    h('span', { class: warn(shortS(res.samplesBefore) || shortS(res.samplesAfter)) }, `${fmtN(res.samplesBefore)} / ${fmtN(res.samplesAfter)}`),
+    h('span', { class: `pgrr-sub ${warn(shortE(res.executionsBefore) || shortE(res.executionsAfter))}` },
+      res.executionsBefore || res.executionsAfter ? `${fmtN(res.executionsBefore)} / ${fmtN(res.executionsAfter)} calls` : 'calls not counted')));
+  return tr;
+}
+
+// Arrow keys walk the rows, so a long list can be read without tabbing through every one.
+function rowKeys(e) {
+  const tr = e.currentTarget;
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(tr.dataset.queryid); return; }
+  const rows = [...tr.parentElement.querySelectorAll('tr[data-queryid]')];
+  const i = rows.indexOf(tr);
+  const to = { ArrowDown: rows[i + 1], ArrowUp: rows[i - 1], Home: rows[0], End: rows[rows.length - 1] }[e.key];
+  if (to) { e.preventDefault(); to.focus(); }
+}
+
+const HEADS = [
+  ['Verdict', null],
+  ['Query', null],
+  ['Before → after', 'Mean latency of the calls in the window before and after the deploy.'],
+  ['Change', 'After divided by before.'],
+  ['p-value', 'Welch t-test p-value for the change point the engine found. Smaller means the shift is less likely to be noise. Blank when the test did not run.'],
+  ['Significance score', 'Significance score = 1 − p-value. It ranks how surprising the shift would be if nothing had changed. It is not the probability that the regression is real, or that the deploy caused it.'],
+  ['Samples', 'Latency observations, and calls behind them, in the window before and after the deploy. The engine needs the minimum of each in both windows before it will judge a query.'],
+];
+
 function renderResults() {
   const r = state.result;
   if (!r) { els.results.replaceChildren(); return; }
@@ -232,26 +303,45 @@ function renderResults() {
     els.results.replaceChildren(term('Output', h('p', { class: 'pgrr-error' }, `error: ${response.error}`)));
     return;
   }
-  const rows = response.results.map((res) => h('tr', {
-    class: res.queryid === state.selected ? 'pgrr-selected' : '',
-    tabindex: 0, 'aria-selected': String(res.queryid === state.selected),
-    onclick: () => select(res.queryid),
-    onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(res.queryid); } },
-  },
-  h('td', {}, badge(res.status)),
-  h('td', { class: 'pgrr-q' }, h('code', {}, res.query)),
-  h('td', { class: 'pgrr-val', 'data-label': 'mean' }, res.status === 'InsufficientData' ? '-' : `${fmtMs(res.meanLatencyBefore)} → ${fmtMs(res.meanLatencyAfter)} ms`),
-  h('td', { class: 'pgrr-val', 'data-label': 'change' }, res.status === 'InsufficientData' ? '-' : `×${res.latencyChangeFactor.toFixed(2)}`),
-  h('td', { class: 'pgrr-val', 'data-label': 'confidence' }, res.status === 'Detected' ? res.confidenceScore.toFixed(3) : '-')));
+  const all = response.results;
+  const floors = { minSamples: request.config.minSamples, minExecutions: request.config.minExecutions };
+  const counts = tally(all);
+  const view = state.view;
 
-  const table = h('table', { class: 'pgrr-table' },
-    h('thead', {}, h('tr', {}, ...['Verdict', 'Query', 'Before → after', 'Change', 'Confidence'].map((t) => h('th', {}, t)))),
-    h('tbody', {}, rows));
+  // The chart must outlive any change to the list: keep what was selected when it is still there.
+  if (!all.some((x) => x.queryid === state.selected)) state.selected = visibleResults(all, { ...view, filter: 'all', q: '' })[0]?.queryid ?? null;
 
-  const detected = response.results.filter((x) => x.status === 'Detected').length;
-  const summary = h('p', { class: `pgrr-summary${detected ? ' pgrr-flagged' : ''}` }, detected
-    ? `${detected} of ${response.results.length} queries flagged. Select a row to see its series.`
-    : `No regression reported across ${response.results.length} queries. Select a row to see its series.`);
+  const verdict = summaryText(counts, all.length);
+  els.summary = h('p', { class: `pgrr-summary pgrr-tone-${verdict.tone}` }, verdict.text, all.length ? ' Select a row to see its series.' : '');
+
+  const chip = (value, label, n, status) => h('button', {
+    type: 'button', class: `pgrr-chip${status ? ` pgrr-${status}` : ''}`, 'data-filter': value, 'aria-pressed': String(view.filter === value),
+    disabled: n === 0 && value !== 'all', onclick: () => { view.filter = value; refreshList(); },
+  }, status && h('span', { 'aria-hidden': 'true' }, `${STATUS_MARK[status]} `), label, ' ', h('span', { class: 'pgrr-chip-n' }, fmtN(n)));
+  els.chips = h('div', { class: 'pgrr-chips', role: 'group', 'aria-label': 'Filter by verdict' },
+    chip('all', 'All', all.length), ...STATUSES.map((st) => chip(st, st, counts[st], st)));
+
+  els.search = h('input', {
+    type: 'search', class: 'pgrr-search', value: view.q, placeholder: 'search the SQL', 'aria-label': 'Search queries by SQL text',
+    autocomplete: 'off', spellcheck: 'false',
+    oninput: (e) => { view.q = e.target.value; refreshList(); },
+  });
+  els.sort = h('select', { class: 'pgrr-sort', 'aria-label': 'Sort queries by', onchange: (e) => { view.sort = e.target.value; refreshList(); } },
+    Object.entries(SORTS).map(([k, v]) => h('option', { value: k, selected: k === view.sort }, v.label)));
+  els.count = h('span', { class: 'pgrr-count', role: 'status', 'aria-live': 'polite' });
+  const tools = h('div', { class: 'pgrr-tools' }, els.search,
+    h('label', { class: 'pgrr-sort-label' }, 'sort ', els.sort), els.count);
+
+  els.tbody = h('tbody', {});
+  const table = h('table', { class: 'pgrr-table', 'aria-describedby': 'pgrr-notes' },
+    h('thead', {}, h('tr', {}, HEADS.map(([text, tip]) => h('th', { scope: 'col', title: tip }, text)))),
+    els.tbody);
+  els.tableWrap = h('div', { class: 'pgrr-tablewrap', tabindex: -1 }, table);
+
+  const notes = h('div', { id: 'pgrr-notes', class: 'pgrr-notes' },
+    h('p', { class: 'pgrr-comment' }, h('b', {}, 'Significance score'), ' is 1 − p. It ranks how surprising the shift would be if nothing had changed. It is not the probability that the regression is real, or that the deploy caused it.'),
+    h('p', { class: 'pgrr-comment' }, h('b', {}, 'Samples'), ` are the latency observations (and the calls behind them) in the ${request.config.windowMinutes} minutes before and after the deploy, before / after. `,
+      `A query is judged only with at least ${fmtN(floors.minSamples)} samples and ${fmtN(floors.minExecutions)} calls in both windows; the counts that fall short are marked.`));
 
   els.chartBox = h('div', { class: 'pgrr-chart' });
 
@@ -275,14 +365,33 @@ function renderResults() {
 
   els.results.replaceChildren(term('Output',
     prompt('playground ', h('span', { class: 'pgrr-cmd' }, 'report'), ' ', h('span', { class: 'pgrr-arg' }, state.custom ? 'custom' : state.scenario.id)),
-    summary, table, els.chartBox, rawToggle, rawComment, pre, download));
+    els.chips, els.summary, tools, els.tableWrap, notes, els.chartBox, rawToggle, rawComment, pre, download));
+  refreshList();
   drawChart();
+}
+
+// Redraws only the rows: the chart, the search box and its caret stay where they are.
+function refreshList() {
+  const { response, request } = state.result;
+  const floors = { minSamples: request.config.minSamples, minExecutions: request.config.minExecutions };
+  const shown = visibleResults(response.results, state.view);
+  els.tbody.replaceChildren(...(shown.length
+    ? shown.map((res) => resultRow(res, floors))
+    : [h('tr', { class: 'pgrr-none' }, h('td', { colspan: HEADS.length }, response.results.length
+      ? 'No query matches this search and filter. ' : 'No queries.',
+    response.results.length && h('button', { type: 'button', class: 'pgrr-linkbtn', onclick: () => {
+      state.view.q = ''; state.view.filter = 'all'; els.search.value = ''; refreshList();
+    } }, 'Clear them')))]));
+  for (const b of els.chips.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.filter === state.view.filter));
+  els.count.textContent = `showing ${fmtN(shown.length)} of ${fmtN(response.results.length)}`;
+  const hidden = state.selected && !shown.some((x) => x.queryid === state.selected);
+  els.chartBox?.classList.toggle('pgrr-hidden-row', Boolean(hidden));
 }
 
 function select(queryid) {
   state.selected = queryid;
-  for (const tr of els.results.querySelectorAll('tbody tr')) {
-    const on = tr.querySelector('code').textContent === state.result.response.results.find((x) => x.queryid === queryid)?.query;
+  for (const tr of els.tbody.querySelectorAll('tr[data-queryid]')) {
+    const on = tr.dataset.queryid === queryid;
     tr.classList.toggle('pgrr-selected', on);
     tr.setAttribute('aria-selected', String(on));
   }
@@ -345,7 +454,16 @@ function drawChart() {
     h('li', {}, h('i', { class: 'pgrr-sw pgrr-sw-int' }), 'mean of the calls since the previous scrape (what the radar analyses)'),
     h('li', {}, h('i', { class: 'pgrr-sw pgrr-sw-cum' }), 'pg_stat_statements.mean_exec_time (cumulative since the last reset)'),
     series.points.some((p) => p.reset) && h('li', {}, h('i', { class: 'pgrr-sw pgrr-sw-reset' }), 'counter reset detected'));
-  els.chartBox.replaceChildren(h('p', { class: 'pgrr-comment pgrr-chart-title' }, res.query), g, legend);
+  const win = (label, samples, calls, shortS, shortE) => h('span', {}, `${label}: `,
+    h('span', { class: shortS ? 'pgrr-short' : '' }, `${fmtN(samples)} samples`), ', ',
+    h('span', { class: shortE ? 'pgrr-short' : '' }, `${fmtN(calls)} calls`));
+  const f = request.config;
+  const counts = h('p', { class: 'pgrr-comment pgrr-window-counts' },
+    win(`${f.windowMinutes} min before the deploy`, res.samplesBefore, res.executionsBefore, res.samplesBefore < f.minSamples, res.executionsBefore < f.minExecutions),
+    ' · ',
+    win('after', res.samplesAfter, res.executionsAfter, res.samplesAfter < f.minSamples, res.executionsAfter < f.minExecutions),
+    ` (needs ${fmtN(f.minSamples)} and ${fmtN(f.minExecutions)} in each)`);
+  els.chartBox.replaceChildren(h('p', { class: 'pgrr-comment pgrr-chart-title' }, res.query), counts, g, legend);
   drawLines(g);
 }
 
@@ -368,8 +486,9 @@ function spin(on) {
   if (!still) spinTimer = setInterval(() => { els.bar.textContent = SPIN[(i = (i + 1) % SPIN.length)]; }, 90);
 }
 
-function setStatus(text) {
+function setStatus(text, failed = false) {
   els.sr.textContent = text || '';
+  els.status.classList.toggle('pgrr-fail', failed);
   typeLog(els.status, text);
 }
 
@@ -389,6 +508,8 @@ async function run() {
   els.bar.removeAttribute('aria-valuenow');
   els.bar.removeAttribute('aria-valuemax');
   setProgress(0);
+  els.results.classList.add('pgrr-stale');
+  els.results.setAttribute('aria-busy', 'true');
   try {
     setStatus('Loading PostgreSQL and the detection engine (first run only)…');
     spin(true);
@@ -406,7 +527,8 @@ async function run() {
     setStatus('Analysing with the correlation engine…');
     const response = JSON.parse(globalThis.pgrrAnalyse(JSON.stringify(request)));
     state.result = { request, response };
-    state.selected = (response.results?.find((x) => x.status === 'Detected') ?? response.results?.[0])?.queryid ?? null;
+    const keep = response.results?.some((x) => x.queryid === state.selected);
+    if (!keep) state.selected = visibleResults(response.results ?? [], { filter: 'all', q: '', sort: 'severity' })[0]?.queryid ?? null;
     setProgress(1);
     renderResults();
     landResults(els.results);
@@ -417,8 +539,13 @@ async function run() {
   } catch (err) {
     console.error(err);
     spin(false);
-    setStatus(`Something went wrong: ${err.message || err}`);
+    // Results from an earlier run belong to other SQL and other settings: leave none standing next to the error.
+    state.result = null;
+    renderResults();
+    setStatus(`Something went wrong: ${err.message || err}`, true);
   } finally {
+    els.results.classList.remove('pgrr-stale');
+    els.results.removeAttribute('aria-busy');
     state.running = false;
     els.run.disabled = false;
     els.bar.hidden = true;

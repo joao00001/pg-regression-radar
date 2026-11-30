@@ -169,3 +169,52 @@ func TestRunErrors(t *testing.T) {
 		t.Error("RunJSON must always return JSON")
 	}
 }
+
+func TestResultsCarryTheEvidenceBehindTheVerdict(t *testing.T) {
+	det := Run(build(scenario{callsPerScrape: 200, beforeMs: 10, afterMs: 20}, 7)).Results[0]
+	if det.PValue == nil {
+		t.Fatal("a detected regression must carry its p-value")
+	}
+	if got, want := det.ConfidenceScore, 1-*det.PValue; got < want-1e-9 || got > want+1e-9 {
+		t.Errorf("score = %v, want 1 - p = %v", got, want)
+	}
+	if det.SamplesBefore == 0 || det.SamplesAfter == 0 || det.ExecutionsBefore == 0 || det.ExecutionsAfter == 0 {
+		t.Errorf("a judged query must report what each window held: %+v", det)
+	}
+
+	// Inconclusive is not "no regression": no p-value, and the counts say which window fell short.
+	low := Run(build(scenario{callsPerScrape: 1, beforeMs: 10, afterMs: 20, minExecutions: 500}, 7)).Results[0]
+	if low.Status != "InsufficientData" {
+		t.Fatalf("status = %s", low.Status)
+	}
+	if low.PValue != nil || low.ConfidenceScore != 0 {
+		t.Errorf("the test did not run, so there is no p-value or score: %+v", low)
+	}
+	if low.SamplesBefore == 0 || low.ExecutionsBefore >= 500 || low.ExecutionsAfter >= 500 {
+		t.Errorf("an insufficient result must show the counts that fell short of 500 executions: %+v", low)
+	}
+
+	// The JSON a page reads: a missing p-value is absent, not 0.
+	out := RunJSON(mustJSON(t, build(scenario{callsPerScrape: 1, beforeMs: 10, afterMs: 20, minExecutions: 500}, 7)))
+	var raw struct {
+		Results []map[string]any `json:"results"`
+	}
+	if err := json.Unmarshal([]byte(out), &raw); err != nil {
+		t.Fatal(err)
+	}
+	if _, has := raw.Results[0]["pValue"]; has {
+		t.Error("pValue must be absent when the test did not run")
+	}
+	if _, has := raw.Results[0]["executionsBefore"]; !has {
+		t.Error("executionsBefore must always be present, even when it is 0")
+	}
+}
+
+func mustJSON(t *testing.T, v any) string {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}

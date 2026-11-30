@@ -361,6 +361,10 @@ type changeStats struct {
 	pValue           float64
 	confidence       float64
 	significant      bool
+	// What each window held when the floors were checked. Set even when
+	// insufficientData is true: that is the case where the numbers matter most.
+	samplesPre, samplesPost int64
+	execPre, execPost       int64
 }
 
 // computeChangeStats runs stages 0–2 of the two-stage detection pipeline
@@ -419,7 +423,7 @@ func (e *Engine) computeChangeStats(queryID int64, preSamples, postSamples []pgs
 			"post_executions", postExec,
 			"min_executions", e.cfg.MinExecutions,
 			"executions_checked", intervals)
-		return changeStats{insufficientData: true}
+		return changeStats{insufficientData: true, samplesPre: int64(len(preSamples)), samplesPost: int64(len(postSamples)), execPre: preExec, execPost: postExec}
 	}
 
 	preLatencies := extractLatencies(preSamples)
@@ -432,7 +436,8 @@ func (e *Engine) computeChangeStats(queryID int64, preSamples, postSamples []pgs
 	if meanPre > 0 {
 		changeFactor = meanPost / meanPre
 	}
-	stats := changeStats{meanPre: meanPre, meanPost: meanPost, changeFactor: changeFactor}
+	stats := changeStats{meanPre: meanPre, meanPost: meanPost, changeFactor: changeFactor,
+		samplesPre: int64(len(preSamples)), samplesPost: int64(len(postSamples)), execPre: preExec, execPost: postExec}
 
 	relativeChange := changeFactor - 1.0
 	if relativeChange < e.cfg.LatencyChangeThreshold {
@@ -531,6 +536,8 @@ func (e *Engine) evaluateQuery(
 	}
 
 	stats := e.computeChangeStats(queryID, preSamples, postSamples)
+	base.SamplesBefore, base.SamplesAfter = stats.samplesPre, stats.samplesPost
+	base.ExecutionsBefore, base.ExecutionsAfter = stats.execPre, stats.execPost
 	if stats.insufficientData {
 		base.Status = v1alpha1.StatusInsufficientData
 		return base
@@ -611,6 +618,8 @@ func (e *Engine) evaluatePeriodic(
 	}
 
 	stats := e.computeChangeStats(queryID, preSamples, postSamples)
+	base.SamplesBefore, base.SamplesAfter = stats.samplesPre, stats.samplesPost
+	base.ExecutionsBefore, base.ExecutionsAfter = stats.execPre, stats.execPost
 	if stats.insufficientData {
 		base.Status = v1alpha1.StatusInsufficientData
 		return base
