@@ -574,6 +574,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#how-it-is-tested" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How it is tested
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#limits" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3063,6 +3074,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#how-it-is-tested" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How it is tested
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#limits" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3137,7 +3159,48 @@
 <li><strong>The dashed line</strong> is <code>pg_stat_statements.mean_exec_time</code>, the average of every call since the counters were last reset. It moves slowly after a regression, and jumps for no reason after a reset.</li>
 <li><strong>The solid line</strong> is the mean latency of only the calls made since the previous scrape, derived from the cumulative <code>calls</code> and <code>total_exec_time</code> counters. This is what the engine analyses. See <a href="https://joao00001.github.io/pg-regression-radar/latest/collector-internals/">Collector Internals</a> and <a href="https://joao00001.github.io/pg-regression-radar/latest/detection-algorithm/">Detection Algorithm</a>.</li>
 </ul>
-<p>The table gives the engine's verdict per query. <code>InsufficientData</code> means the query ran too rarely in one of the windows for either answer to be trustworthy; see <code>--min-samples</code> and <code>--min-executions</code> in the <a href="https://joao00001.github.io/pg-regression-radar/latest/configuration/">Configuration Reference</a>.</p>
+<p>The table gives the engine's verdict per query, and what that verdict rests on:</p>
+<table>
+<thead>
+<tr>
+<th>Column</th>
+<th>What it is</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Verdict</td>
+<td><code>Detected</code>, <code>NoRegression</code> or <code>InsufficientData</code>. They are three different answers; the summary line counts them separately and never reads an undecided query as clean.</td>
+</tr>
+<tr>
+<td>Before → after</td>
+<td>Mean latency of the calls in the window before and after the deploy.</td>
+</tr>
+<tr>
+<td>Change</td>
+<td>The factor between the two.</td>
+</tr>
+<tr>
+<td>p-value</td>
+<td>From the Welch t-test at the change point the engine found. <code>-</code> when there was no change point to test, or too little data.</td>
+</tr>
+<tr>
+<td>Significance score</td>
+<td><code>1 − p</code>, shown only for <code>Detected</code>. It ranks how surprising the shift would be if nothing had changed. <strong>It is not the probability that the regression is real, or that the deploy caused it.</strong></td>
+</tr>
+<tr>
+<td>Samples</td>
+<td>The latency observations (and the calls behind them) before / after. A query is judged only with at least <code>--min-samples</code> observations and <code>--min-executions</code> calls in both windows.</td>
+</tr>
+</tbody>
+</table>
+<p><code>InsufficientData</code> means the query ran too rarely in one of the windows for either answer to be trustworthy; see <code>--min-samples</code> and <code>--min-executions</code> in the <a href="https://joao00001.github.io/pg-regression-radar/latest/configuration/">Configuration Reference</a>. The table says which window fell short.</p>
+<p>With many queries the table gets a verdict filter (the chips above it), a search over the SQL text (every word must match, case does not matter) and an order: severity (the default: <code>Detected</code>, then <code>InsufficientData</code>, then <code>NoRegression</code>, biggest change first), change factor, p-value, verdict or fewest executions. The rows scroll inside their own box. The chart keeps showing the query you selected while you filter, search, sort or run again, and says so when its row is filtered out.</p>
+<div class="admonition note">
+<p class="admonition-title">More queries, more false positives</p>
+<p>The test is run once per query. At a 0.05 threshold, a hundred unaffected queries will flag a handful on noise alone, and a browser tab's timings are noisier than a server's. Look at the factor and the sample counts, not at the score alone. The engine also applies a false-discovery correction across queries, and that can demote a <code>Detected</code> verdict.</p>
+</div>
+<p>Every setting is clamped to the range the engine accepts, and the field says what it used and why (for example, <code>--calls-per-scrape=100000</code> becomes 100, so a typo cannot freeze the tab).</p>
 </div>
 <h2 id="the-scenarios">The scenarios<a class="headerlink" href="#the-scenarios" title="Permanent link">&para;</a></h2>
 <div class="pg-text">
@@ -3197,6 +3260,11 @@
 <div class="pg-stage pg-cli-stage" hidden="hidden">
 <div id="pgrr-cli"></div>
 <script src="../assets/playground/playground-cli.js" type="module"></script>
+</div>
+<h2 id="how-it-is-tested">How it is tested<a class="headerlink" href="#how-it-is-tested" title="Permanent link">&para;</a></h2>
+<div class="pg-text">
+<p>Besides the Go tests of <code>internal/playground</code> and the Node tests of the page's logic (<code>internal/playground/uitest/*.test.mjs</code>), a browser matrix drives the page with Playwright: a workload that is invalid or empty, parameters at, past and far past their limits, repeated and double-clicked runs, a phone-sized screen, keyboard-only use, 60 queries at once, and every way loading can fail (the CDN unreachable or answering 404 and then coming back, the engine or <code>wasm_exec.js</code> missing or corrupt, a browser without <code>DecompressionStream</code>, a slow CDN). Run it by hand; the header of <code>internal/playground/uitest/matrix.playwright.cjs</code> has the command.</p>
+<p>It does not cover Safari, Firefox or a real cluster, and the timings it sees are those of a headless Chromium.</p>
 </div>
 <h2 id="limits">Limits<a class="headerlink" href="#limits" title="Permanent link">&para;</a></h2>
 <div class="pg-text">

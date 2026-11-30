@@ -138,11 +138,13 @@ export function landResults(root) {
     { duration: 380, easing: 'cubic-bezier(.2,.7,.2,1)' });
   const summary = root.querySelector('.pgrr-summary');
   if (summary) typeLogLike(summary);
-  root.querySelectorAll('.pgrr-table tbody tr').forEach((tr, i) => {
+  // Only the first rows are staged: a long list would otherwise keep landing for minutes.
+  [...root.querySelectorAll('.pgrr-table tbody tr')].slice(0, 10).forEach((tr, i) => {
     const delay = 260 + i * 140;
     tr.animate([{ opacity: 0, transform: 'translateX(-14px)' }, { opacity: 1, transform: 'none' }],
       { duration: 420, delay, easing: 'cubic-bezier(.2,.7,.2,1)', fill: 'backwards' });
-    tr.querySelectorAll('.pgrr-val').forEach((td) => setTimeout(() => scramble(td, 520), delay));
+    // Only cells that are plain text: scrambling rewrites textContent and would flatten a cell's own markup.
+    tr.querySelectorAll('.pgrr-val').forEach((td) => { if (!td.children.length) setTimeout(() => scramble(td, 520), delay); });
     const badge = tr.querySelector('.pgrr-badge');
     if (badge) {
       const detected = badge.classList.contains('pgrr-Detected');
