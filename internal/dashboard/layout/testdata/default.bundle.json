@@ -111,6 +111,63 @@
         ]
       },
       {
+        "id": "overview",
+        "title": "Overview",
+        "range": "24h",
+        "panels": [
+          {
+            "id": "state",
+            "type": "radar-state",
+            "at": [
+              0,
+              0,
+              12,
+              2
+            ]
+          },
+          {
+            "id": "timeline",
+            "type": "deploy-timeline",
+            "at": [
+              0,
+              2,
+              12,
+              9
+            ]
+          },
+          {
+            "id": "impact",
+            "type": "impact-chart",
+            "at": [
+              0,
+              11,
+              12,
+              8
+            ]
+          },
+          {
+            "id": "history",
+            "type": "query-history",
+            "at": [
+              0,
+              19,
+              12,
+              11
+            ]
+          },
+          {
+            "id": "deploy",
+            "type": "deploy-head",
+            "at": [
+              0,
+              30,
+              12,
+              4
+            ]
+          }
+        ]
+      },
+      {
         "id": "case",
         "title": "Case",
         "range": "24h",
@@ -379,6 +436,130 @@
           "min": 1,
           "max": 50,
           "default": 12
+        }
+      ]
+    },
+    {
+      "type": "deploy-timeline",
+      "title": "Deploy timeline",
+      "doc": "The deploys on a time axis, one lane per app; drag to zoom every panel to a stretch of time.",
+      "help": "Every deploy in the chosen time range on one time axis, one lane per app, coloured and shaped by the state the radar reached (the same states as everywhere else). Drag across the axis to zoom: every panel on the board then shows only that stretch, and a cursor follows the pointer across all of them. Click a deploy to pick it; the panels that follow a deploy then show it.",
+      "minW": 4,
+      "minH": 4,
+      "w": 12,
+      "h": 9,
+      "query": [
+        "app",
+        "namespace",
+        "state",
+        "grade"
+      ],
+      "options": [
+        {
+          "name": "group",
+          "kind": "enum",
+          "label": "One lane per",
+          "group": "Data",
+          "doc": "How the deploys are grouped into lanes.",
+          "values": [
+            "app",
+            "namespace",
+            "all"
+          ],
+          "labels": [
+            "App",
+            "Namespace",
+            "Nothing: one lane"
+          ],
+          "default": "app"
+        },
+        {
+          "name": "limit",
+          "kind": "int",
+          "label": "Most lanes to show",
+          "group": "Data",
+          "doc": "How many lanes to draw; the ones with the worst state come first.",
+          "min": 1,
+          "max": 40,
+          "default": 12
+        }
+      ]
+    },
+    {
+      "type": "impact-chart",
+      "title": "Added database time",
+      "doc": "The database time each deploy added, over time, on the shared time axis.",
+      "help": "How much database time each deploy added, as a share of the database's time, at the time it happened, so a deploy that cost something stands out from the ones that cost nothing. It uses the same time axis, zoom and cursor as the timeline above it. The other view counts the deploys in each slice of time, split by state.",
+      "minW": 4,
+      "minH": 4,
+      "w": 12,
+      "h": 8,
+      "query": [
+        "app",
+        "namespace",
+        "state",
+        "grade"
+      ],
+      "options": [
+        {
+          "name": "viz",
+          "kind": "enum",
+          "label": "Visualization",
+          "group": "Visualization",
+          "doc": "What the chart counts.",
+          "values": [
+            "impact",
+            "counts"
+          ],
+          "labels": [
+            "Added database time per deploy",
+            "Deploys per slice of time"
+          ],
+          "default": "impact"
+        }
+      ]
+    },
+    {
+      "type": "query-history",
+      "title": "Query history",
+      "doc": "One query across several deploys, to see slow drift that no single deploy shows.",
+      "help": "One database query followed across the deploys in the time range: its latency around each deploy, or the ratio it got in each. A level that rises a little with every deploy is drift that no single deploy shows. Pick the query from the list; it opens on the one the board is on, else on the one seen in the most deploys.",
+      "minW": 4,
+      "minH": 5,
+      "w": 12,
+      "h": 11,
+      "query": [
+        "app",
+        "namespace",
+        "state",
+        "grade"
+      ],
+      "options": [
+        {
+          "name": "viz",
+          "kind": "enum",
+          "label": "Visualization",
+          "group": "Visualization",
+          "doc": "How the query is drawn.",
+          "values": [
+            "latency",
+            "ratio"
+          ],
+          "labels": [
+            "Latency around each deploy",
+            "Ratio in each deploy"
+          ],
+          "default": "latency"
+        },
+        {
+          "name": "limit",
+          "kind": "int",
+          "label": "Most deploys to draw",
+          "group": "Data",
+          "doc": "How many of the newest deploys that judged the query to draw.",
+          "min": 1,
+          "max": 20,
+          "default": 8
         }
       ]
     },

@@ -35,6 +35,25 @@ boards:
       - id: ledger
         type: ledger
         at: [3, 36, 9, 5]
+  - id: overview
+    title: Overview
+    range: 24h
+    panels:
+      - id: state
+        type: radar-state
+        at: [0, 0, 12, 2]
+      - id: timeline
+        type: deploy-timeline
+        at: [0, 2, 12, 9]
+      - id: impact
+        type: impact-chart
+        at: [0, 11, 12, 8]
+      - id: history
+        type: query-history
+        at: [0, 19, 12, 11]
+      - id: deploy
+        type: deploy-head
+        at: [0, 30, 12, 4]
   - id: case
     title: Case
     range: 24h

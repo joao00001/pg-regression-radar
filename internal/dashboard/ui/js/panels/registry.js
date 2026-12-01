@@ -10,6 +10,7 @@ import { ratioChartPanel } from './ratio.js';
 import { evaluationsPanel } from './evaluations.js';
 import { decisionFeedPanel } from './feed.js';
 import { safetyPanel, sourceHealthPanel } from './health.js';
+import { deployTimelinePanel, impactChartPanel, queryHistoryPanel } from './overview.js';
 import { appearancePanel, timePanel, alertsPanel, soundPanel } from './settings.js';
 import { h } from '../dom.js';
 
@@ -23,6 +24,9 @@ export const PANELS = {
   'why': whyPanel,
   'evidence-table': evidencePanel,
   'ratio-chart': ratioChartPanel,
+  'deploy-timeline': deployTimelinePanel,
+  'impact-chart': impactChartPanel,
+  'query-history': queryHistoryPanel,
   'evaluations': evaluationsPanel,
   'ledger': ledgerPanel,
   'decision-feed': decisionFeedPanel,
