@@ -4168,13 +4168,19 @@
 <td>warn</td>
 <td><code>dashboard: cannot reach the manager</code></td>
 <td><code>err</code></td>
-<td><code>pg-regression-radar dashboard</code> lost its port-forward to the manager. It retries. Check that the manager pod runs and that you may <code>get pods</code> and port-forward.</td>
+<td><code>pg-regression-radar dashboard</code> has no working connection to the manager. It retries, waiting longer each time (up to 15 s), and says it once per outage. <code>err</code> says why: <em>the manager did not answer through the port-forward</em> means the pod is there and the manager is not (restarting, or killed: check the pod's <code>RESTARTS</code>); a message about <code>create pods/portforward</code> means that permission is missing. Check that the manager pod runs and that you may <code>get pods</code> and port-forward.</td>
+</tr>
+<tr>
+<td>debug</td>
+<td><code>dashboard: the manager did not answer</code></td>
+<td><code>pod</code> <code>err</code></td>
+<td>The port-forward is up and the manager did not answer the dashboard's version request. <code>err</code> has the detail (refused, reset, timed out, or a 5xx answer). The warning above says it once; this line is every attempt.</td>
 </tr>
 <tr>
 <td>info</td>
 <td><code>dashboard: connected to the manager</code></td>
 <td><code>pod</code></td>
-<td>The dashboard is connected to the manager pod <code>pod</code>.</td>
+<td>The dashboard is connected to the manager pod <code>pod</code>. It is said when the manager has answered, not when the port-forward opens.</td>
 </tr>
 <tr>
 <td>info</td>

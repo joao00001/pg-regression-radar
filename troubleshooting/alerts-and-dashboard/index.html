@@ -3015,8 +3015,8 @@
 <tbody>
 <tr>
 <td><em>Reconnecting</em></td>
-<td>the leader changed, or the port-forward dropped</td>
-<td>wait; the command finds the new leader. The terminal logs <code>dashboard: cannot reach the manager</code>, then <code>dashboard: connected to the manager</code></td>
+<td>the leader changed, the port-forward dropped, or the manager is not answering (it is restarting, or it was killed: <code>kubectl get pods</code> shows a recent <code>RESTARTS</code>)</td>
+<td>wait; the command finds the leader and tries again, waiting longer each time (1 s up to 15 s). The terminal logs <code>dashboard: cannot reach the manager</code> once for the outage, then <code>dashboard: connected to the manager</code> as soon as the manager answers. A manager that restarted has lost its in-memory history, so the page shows what it has seen since</td>
 </tr>
 <tr>
 <td><em>Incompatible</em></td>
