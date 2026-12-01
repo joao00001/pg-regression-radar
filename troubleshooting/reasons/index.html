@@ -3910,6 +3910,19 @@ kubectl<span class="w"> </span>get<span class="w"> </span>postgreswatch<span cla
 <p>The watch is in enforce mode, but this decision is not strong enough to act on.</p>
 <p><strong>Where you see it.</strong> Log, INFO <code>attribution (enforce): decision below the acting threshold, nothing to execute</code>. It is the normal line for most deploys in enforce mode.</p>
 <p><strong>What it means.</strong> The watch is in enforce mode and the engine judged the deploy, but the decision is <code>none</code> or <code>alert</code>, which never acts. The <code>reasons</code> field of the same line says why it did not go further, for instance <code>evidence is capped at grade C by: few-donors</code>. <a href="https://joao00001.github.io/pg-regression-radar/latest/troubleshooting/enforce/#the-engine-only-alerts-and-does-not-act">Why the engine only alerts</a> explains each one.</p>
+<p><strong>What the line rests on.</strong> Every decision line (shadow, enforce and served) says what it was judged by, so a deploy that did not act can be explained from the log alone:</p>
+<ul>
+<li><code>tested</code> and <code>coverage</code>: how many queries could be tested, and how much of the database's time they hold. A deploy with too little of it is <code>InsufficientData</code>.</li>
+<li><code>regressed</code>: how many queries were found slower. When it is not zero, the query that adds the most database time is described by the <code>lead</code> fields:<ul>
+<li><code>lead</code>: its fingerprint.</li>
+<li><code>leadMethod</code>: how it was judged. <code>concurrent-control</code> means the engine told canary pods from stable ones (grade A). <code>synthetic-control</code> or <code>history</code> means it did not, which on a canary dilutes the effect by the canary's share of the traffic: see <a href="https://joao00001.github.io/pg-regression-radar/latest/attribution-engine/#telling-a-canary-from-the-stable-pods-grade-a">telling a canary from the stable pods</a>.</li>
+<li><code>leadGrade</code>, <code>leadRatio</code> and <code>leadRatioLow</code>: the evidence grade, the slowdown and the lowest slowdown the data supports.</li>
+<li><code>leadShare</code>: its share of the database's time before the deploy.</li>
+<li><code>leadPostSamples</code> and <code>leadFlags</code>: how many samples it had after the deploy, and the guards that applied.</li>
+</ul>
+</li>
+</ul>
+<p><code>impact</code> is built from these: for each regressed query, <code>leadRatioLow − 1</code> times its share, added up. It is what the 5% threshold is compared with, so a regression that is real but sits on a query that uses little of the database does not act. A line that says <code>Regressed</code> with grade <code>D</code> and an <code>impact</code> well under 5% is that case; <code>leadRatioLow</code> and <code>leadShare</code> show which of the two factors is small.</p>
 <h3 id="verdictserved"><code>VerdictServed</code><a class="headerlink" href="#verdictserved" title="Permanent link">&para;</a></h3>
 <p>An enforced decision was served to the rollout controller.</p>
 <p><strong>Where you see it.</strong> Log, INFO <code>attribution (enforce): verdict served to the rollout controller</code>, with <code>action</code>, <code>verdict</code>, <code>grade</code> and <code>impact</code>.</p>
