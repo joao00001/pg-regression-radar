@@ -20,7 +20,9 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/util/httpstream" //nolint:staticcheck // SA1019: client-go still reports upgrade failures with this package's error types
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
@@ -107,5 +109,19 @@ func forwardError(err error, t Target) error {
 	if err == nil {
 		return errors.New("the port-forward ended")
 	}
-	return fmt.Errorf("port-forward to %s failed: %w (is `create pods/portforward` allowed in %s?)", t, err, t.Namespace)
+	if denied(err) {
+		return fmt.Errorf("port-forward to %s failed: %w (is `create pods/portforward` allowed in %s?)", t, err, t.Namespace)
+	}
+	return fmt.Errorf("port-forward to %s failed: %w", t, err)
+}
+
+// denied says whether a forward failed because the user may not do it. Only then is
+// the permission hint right: a connection that drops because the manager went away
+// fails the same way when everything is allowed.
+func denied(err error) bool {
+	if apierrors.IsForbidden(err) || apierrors.IsUnauthorized(err) {
+		return true
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "forbidden") || strings.Contains(msg, "unauthorized")
 }
