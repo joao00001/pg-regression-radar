@@ -48,6 +48,29 @@ type Impact struct {
 	A, AB, ABC float64
 }
 
+// Lead is the rejected unit that adds the most database time at its point
+// estimate: the query a regression decision mostly rests on. It reports false
+// when no unit was rejected, which is the case for any deploy that is not
+// Regressed. Ties go to the smaller key so the answer does not depend on order.
+func (a Assessment) Lead() (UnitVerdict, bool) {
+	var best UnitVerdict
+	var bestAdd float64
+	found := false
+	for _, v := range a.Units {
+		if !v.Rejected {
+			continue
+		}
+		add := math.Max(0, v.Ratio-1) * v.ImpactShare
+		if isNaN(add) {
+			add = 0
+		}
+		if !found || add > bestAdd || (add == bestAdd && v.Key < best.Key) {
+			best, bestAdd, found = v, add, true
+		}
+	}
+	return best, found
+}
+
 // Assessment is the engine's full finding for one deploy.
 type Assessment struct {
 	Deploy Deploy

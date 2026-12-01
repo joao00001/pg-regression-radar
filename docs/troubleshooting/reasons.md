@@ -126,6 +126,18 @@ The watch is in enforce mode, but this decision is not strong enough to act on.
 
 **What it means.** The watch is in enforce mode and the engine judged the deploy, but the decision is `none` or `alert`, which never acts. The `reasons` field of the same line says why it did not go further, for instance `evidence is capped at grade C by: few-donors`. [Why the engine only alerts](enforce.md#the-engine-only-alerts-and-does-not-act) explains each one.
 
+**What the line rests on.** Every decision line (shadow, enforce and served) says what it was judged by, so a deploy that did not act can be explained from the log alone:
+
+- `tested` and `coverage`: how many queries could be tested, and how much of the database's time they hold. A deploy with too little of it is `InsufficientData`.
+- `regressed`: how many queries were found slower. When it is not zero, the query that adds the most database time is described by the `lead` fields:
+    - `lead`: its fingerprint.
+    - `leadMethod`: how it was judged. `concurrent-control` means the engine told canary pods from stable ones (grade A). `synthetic-control` or `history` means it did not, which on a canary dilutes the effect by the canary's share of the traffic: see [telling a canary from the stable pods](../attribution-engine.md#telling-a-canary-from-the-stable-pods-grade-a).
+    - `leadGrade`, `leadRatio` and `leadRatioLow`: the evidence grade, the slowdown and the lowest slowdown the data supports.
+    - `leadShare`: its share of the database's time before the deploy.
+    - `leadPostSamples` and `leadFlags`: how many samples it had after the deploy, and the guards that applied.
+
+`impact` is built from these: for each regressed query, `leadRatioLow − 1` times its share, added up. It is what the 5% threshold is compared with, so a regression that is real but sits on a query that uses little of the database does not act. A line that says `Regressed` with grade `D` and an `impact` well under 5% is that case; `leadRatioLow` and `leadShare` show which of the two factors is small.
+
 ### `VerdictServed`
 
 An enforced decision was served to the rollout controller.
