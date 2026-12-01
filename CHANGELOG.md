@@ -32,6 +32,15 @@ build` as described above.
 
 <!-- towncrier release notes start -->
 
+## v1.9.3 - 2026-12-01
+
+### Fixes
+
+- Fixed the dashboard's alert cards: a card that clears by itself now turns teal in the light theme as well, a card no longer grows under the pointer and opens its case when clicked, and its close button is frosted so the page shows through it. (#268)
+- Fixed the docs Playground: an undecided query (InsufficientData) is no longer reported as "no regression"; the table shows the p-value, a significance score that says it is not a probability, and the samples behind each verdict; many queries can be filtered, searched and sorted without losing the selected chart; and a failed CDN load recovers on the next Run instead of needing a page reload. (#270)
+- Added an Overview board to the dashboard with a deploy timeline, the database time each deploy added and the history of one query, all on a shared time axis and cursor that zoom together. (#271)
+
+
 ## v1.9.2 - 2026-11-28
 
 ### Fixes
