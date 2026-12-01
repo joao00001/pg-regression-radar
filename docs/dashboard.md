@@ -49,10 +49,23 @@ The page has no sign-in. Anyone who can reach it sees your deploys, which is why
 ## What the page shows
 
 - **Now**: is the radar watching and fresh, which deploys it is judging, the picked deploy's grade, the canary-against-stable chart, why it decided that, the evidence per query, and what it did.
+- **Overview**: the deploys over time rather than one at a time. A timeline puts every deploy on one time axis, a lane per app, shaped and coloured by the state the radar reached; under it, the database time each deploy added, and one query followed across the deploys, so drift that no single deploy shows becomes visible. It repeats nothing of the other boards: the deploy list, the summary and the evidence stay where they were, and picking a deploy on the timeline makes the panel at the bottom (and any board's panels that follow a deploy) show it. See [Zooming and the shared cursor](#zooming-and-the-shared-cursor).
 - **Case**: the same evidence for one deploy, full width, with every evaluation, a ratio chart of all queries and the activity feed beside the deploy list. Open it from a deploy with *Open as a case*; the address (`#/case/<id>`) can be shared.
 - **Source health**: whether each source the radar reads is answering, what the radar may do (mode, actuation, breaker, namespaces) and the activity feed.
 
 When a source is not healthy, or the radar may not act, the row says why in words and shows the **reason code** of the matching condition on the PostgresWatch (`ScrapeStale`, `ArmsLogStale`, `ActuationNotAsked`, `BreakerOpen`, and so on). The code links to its entry in [Reason codes](troubleshooting/reasons.md), which lists the causes, how to confirm each and the fix. The *What the radar did* panel shows the reason code of each action the same way, so a line in the manager log and a line on the dashboard can be matched by code. A manager older than 1.9.2 sends no codes; the dashboard then shows the same rows without them.
+
+## Zooming and the shared cursor
+
+The three time panels of the Overview board (*Deploy timeline*, *Added database time* and *Query history*) share one time axis, and the same panels can be added to any board.
+
+- **Zoom** by dragging across the axis of any of them; each panel's header then says which stretch is shown, with a *Reset zoom* link. *−* and *+* in the timeline's header zoom out and in; *Reset zoom*, a double click on the axis or *Esc* with the axis focused brings the whole range back. On a touch screen, where a drag scrolls the page, use the buttons. A zoom narrows what *every* panel on the board is given (the deploy list and the summary too), it is not kept when you change board or time range, and it can only go inside the board's range (change the range for more).
+- **The cursor** is one vertical line that follows the pointer across all the time panels at once, labelled with the moment it is at, so a deploy on the timeline can be read against what the database was doing at that time.
+- **Picking**: click a deploy (or focus it with Tab, move with the arrow keys and press Enter) on the timeline, or its bar on the added-time chart, and the panels that follow a deploy show it.
+
+Added database time is the *share of the database's time* the deploy added, counting only evidence the radar trusts (the same figure as on the deploy's card); a deploy that is still being judged has none yet and is not drawn. The query history reads the queries of the newest 30 deploys in view and says so when there are more; zoom in on an older stretch to read those. A query the radar kept no series for in some deploy is counted, not drawn as an empty line; the *ratio* view of the same panel needs no series at all.
+
+Because a board is made of panels, none of this is special: add *Deploy timeline*, *Added database time* or *Query history* to any board with *Edit layout*, set a panel's query (for example `app:checkout`) to follow one app, or use `group` to draw one lane per namespace.
 
 ## Alerts
 
@@ -121,7 +134,7 @@ Everything you change in the page (a panel's settings and visualization, its tit
 
 - The directory is `pg-regression-radar/dashboard` inside your user configuration directory (`~/.config` on Linux, `~/Library/Application Support` on macOS, `%AppData%` on Windows). Choose another with `--data-dir DIR`, which can be a mounted volume. The command prints the file it uses when it starts.
 - One file per dashboard: `dashboard-default.json` for the built-in boards, and `dashboard-file-<id>.json` for each `--config` file (the id comes from the file's path, so two files do not share edits). The directory is private to you (mode 0700, file 0600). The file is small JSON that the page reads and writes; to carry a dashboard to another machine or into version control, use *Export* and `--config`.
-- If the `--config` file changes after you made edits, your edits are dropped and the page says so: the file wins. *Undo my edits* removes them from disk too.
+- If the `--config` file changes after you made edits, your edits are dropped and the page says so: the file wins. *Undo my edits* removes them from disk too. The same happens once when you upgrade to a version whose built-in boards differ (adding the Overview board was such a change); use *Export* first if you want to keep a copy of your layout.
 - `--no-save` writes nothing to disk and keeps edits in the browser only (as earlier versions did). The same happens, with a message at start, if the directory cannot be written.
 - The dashboard is still read-only toward your cluster and the radar. The one thing it writes is this file, only from this page's own requests (the server refuses writes from any other site), only at this fixed path, at most 256 KiB, and only a layout that passes the same checks as a dashboard file.
 

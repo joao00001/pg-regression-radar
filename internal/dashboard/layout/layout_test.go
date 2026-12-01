@@ -427,7 +427,7 @@ func TestBundleJSONCarriesCatalogAndGrid(t *testing.T) {
 	if err := json.Unmarshal(b, &got); err != nil {
 		t.Fatal(err)
 	}
-	if len(got.Layout.Boards) != 3 || got.Source != "default" || len(got.Catalog) != len(catalog) || got.Grid.Columns != 12 {
+	if len(got.Layout.Boards) != 4 || got.Source != "default" || len(got.Catalog) != len(catalog) || got.Grid.Columns != 12 {
 		t.Fatalf("%s", b)
 	}
 }

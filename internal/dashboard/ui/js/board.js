@@ -11,8 +11,9 @@ const px = (n) => `${n}px`;
 
 
 // What a click must not open the focus view from: anything that does something of
-// its own, the panel's own buttons, and a text selection being made.
-const OWN_JOB = 'a, button, input, select, textarea, summary, label, [role="button"], .p-info, .p-expand, .p-grip, .p-resize';
+// its own, the panel's own buttons, a time axis (a drag there zooms, a double click undoes it),
+// and a text selection being made.
+const OWN_JOB = 'a, button, input, select, textarea, summary, label, [role="button"], .p-info, .p-expand, .p-grip, .p-resize, .tplot';
 
 function wantsFocus(e, rec) {
   if (e.button !== 0 || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return false;

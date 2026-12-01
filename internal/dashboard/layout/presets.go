@@ -28,8 +28,8 @@ func panel(id, typ string, x, y, w, h int) Panel {
 	return Panel{ID: id, Type: typ, At: [4]int{x, y, w, h}}
 }
 
-// Default is the dashboard you get without a file: what is happening now, one
-// deploy in depth, and whether the radar can be trusted. The deploys list is a
+// Default is the dashboard you get without a file: what is happening now, the
+// deploys over time, one deploy in depth, and whether the radar can be trusted. The deploys list is a
 // column on the left, and everything about the picked deploy sits to its right.
 // The columns of a board end on the same row, so no cell is left empty.
 func Default() *Dashboard {
@@ -47,6 +47,13 @@ func Default() *Dashboard {
 				panel("why", "why", 3, 20, 9, 4),
 				panel("evidence", "evidence-table", 3, 24, 9, 12),
 				panel("ledger", "ledger", 3, 36, 9, 5),
+			}},
+			{ID: "overview", Title: "Overview", Range: "24h", Panels: []Panel{
+				panel("state", "radar-state", 0, 0, 12, 2),
+				panel("timeline", "deploy-timeline", 0, 2, 12, 9),
+				panel("impact", "impact-chart", 0, 11, 12, 8),
+				panel("history", "query-history", 0, 19, 12, 11),
+				panel("deploy", "deploy-head", 0, 30, 12, 4),
 			}},
 			{ID: "case", Title: "Case", Range: "24h", Panels: []Panel{
 				panel("deploys", "deploy-cards", 0, 0, 3, 16),

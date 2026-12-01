@@ -15,6 +15,7 @@ import { closeInfoTip } from './infotip.js';
 import { createChrome } from './chrome.js';
 import { replay } from './motion.js';
 import { s as svgEl, h } from './dom.js';
+import { inZoom } from './overview.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -25,9 +26,11 @@ const state = {
   selected: null, unit: null, series: null,
   live: 'connecting', link: { status: 'connected' }, versionOk: false,
   editing: false, signature: '', manual: false,
+  // The stretch of the time range the person dragged out on a time axis ({ from, to } in ms), or null for all of it.
+  zoom: null,
 };
 // What panels keep between renders and between boards: open tables, chosen comparisons.
-const ui = { tableOpen: false, keyOpen: false, showAll: false, compare: {} };
+const ui = { tableOpen: false, keyOpen: false, showAll: false, compare: {}, history: {} };
 let chrome = null, board = null, focus = null, alertBar = null, painted = false, focusPushed = false, savedScroll = 0;
 
 const nowMs = () => estimateNow(state.offset, Date.now());
@@ -54,7 +57,9 @@ async function refresh() {
     state.overview = overview;
     state.deploys = deploys;
     if (alertBar) alertBar.update({ deploys: wide || deploys, watches: overview.watches || [], complete: !!wide });
-    const ids = deploys.slice(0, 30).map((d) => d.id);
+    // The newest 30 deploys in view have their case read (the judgements and queries); a zoom narrows what is in view,
+    // so zooming into an older stretch reads the cases that stretch has.
+    const ids = inZoom(deploys, state.zoom).slice(0, 30).map((d) => d.id);
     // A case opened by its address may be older than the range; it is still read.
     if (state.selected && !ids.includes(state.selected)) ids.push(state.selected);
     const cases = await Promise.all(ids.map((id) => state.api.deploy(id).catch(() => null)));
@@ -82,7 +87,7 @@ async function refresh() {
 function signature() {
   const { generatedAt, ...overview } = state.overview || {};
   void generatedAt;
-  return JSON.stringify([overview, state.deploys, [...state.cases.values()], state.series, state.selected, state.unit, state.live, state.link.status, state.range]);
+  return JSON.stringify([overview, state.deploys, [...state.cases.values()], state.series, state.selected, state.unit, state.live, state.link.status, state.range, state.zoom]);
 }
 
 // The panel option that says which query a chart opens on, if the board has one.
@@ -128,7 +133,8 @@ async function fetchSeries(k, id, key, quiet) {
   if (!quiet || JSON.stringify(before) !== JSON.stringify(next)) rerender();
 }
 function refreshSeriesCache() {
-  for (const k of [...seriesCache.keys()].slice(0, 24)) { const i = k.indexOf('|'); fetchSeries(k, k.slice(0, i), k.slice(i + 1), true); }
+  // A query the radar kept no series for stays without one: asking again every refresh would only repeat the 404.
+  for (const [k, v] of [...seriesCache].slice(0, 24)) { if (v && v.missing) continue; const i = k.indexOf('|'); fetchSeries(k, k.slice(0, i), k.slice(i + 1), true); }
 }
 
 async function rerender() { state.signature = signature(); render(); }
@@ -138,6 +144,16 @@ async function select(id) {
   if (state.boardId === 'case' || location.hash.startsWith('#/case')) history.replaceState(null, '', L.hashFor({ board: 'case', deploy: id, view: focus && focus.panelId() }));
   if (!state.cases.has(id)) await refresh(); else { await loadSeries(); await rerender(); }
 }
+// Zoom the time axes to { from, to } (ms), or back to the whole range with null.
+function setZoom(z) {
+  const same = (!z && !state.zoom) || (z && state.zoom && z.from === state.zoom.from && z.to === state.zoom.to);
+  if (same) return;
+  state.zoom = z || null;
+  rerender();
+  refresh(); // reads the cases of the stretch, if they are not here yet
+}
+const actions = { select, pickUnit, rerender, setZoom };
+
 async function pickUnit(key) { state.unit = key; state.manual = true; await loadSeries(); await rerender(); }
 
 // ---- drawing ------------------------------------------------------------------
@@ -158,8 +174,11 @@ function showError(msg, problems) {
 
 function view() {
   const sel = state.cases.get(state.selected) || null;
+  // A zoom narrows what every panel is given, so a drag on one time axis filters them all.
+  const deploys = inZoom(state.deploys, state.zoom);
+  const cases = state.zoom ? new Map([...state.cases].filter(([id]) => deploys.some((d) => d.id === id))) : state.cases;
   return {
-    now: nowMs(), config: state.config, overview: state.overview, deploys: state.deploys, cases: state.cases,
+    now: nowMs(), config: state.config, overview: state.overview, deploys, cases, zoom: state.zoom,
     selected: state.selected, kase: sel, unit: state.unit, series: state.series, link: state.link, range: state.range,
     // A unit that was asked for and has no series: the chart says so instead of staying blank.
     seriesMissing: !!state.unit && !state.series,
@@ -275,6 +294,7 @@ function onFocusChange(p) {
 
 function showBoard(id) {
   state.boardId = id;
+  state.zoom = null; // a zoom belongs to the board it was made on
   const b = currentBoard();
   board.show(b);
   chrome.setBoards(tabs(), id);
@@ -290,6 +310,7 @@ function showBoard(id) {
 function setRange(r) {
   if (R.same(r, state.range)) return;
   state.range = r;
+  state.zoom = null;
   state.store.saveRange(state.bundle.source, state.boardId, r);
   state.selected = null; state.unit = null;
   refresh();
@@ -408,11 +429,11 @@ async function start() {
 
   board = createBoard($('board'), {
     catalog: [...state.bundle.catalog, ...SETTINGS_CATALOG], grid: state.bundle.grid,
-    env: { ui, actions: { select, pickUnit, rerender } },
+    env: { ui, actions },
     onEdit: onBoardEdit,
     onFocus: openFocus,
   });
-  focus = createFocus({ el: $('focus'), catalog: state.bundle.catalog, queryFields: state.bundle.queryFields || [], env: { ui, actions: { select, pickUnit, rerender } }, getBoardId: () => state.boardId, onChange: onFocusChange, onBack: leaveFocus });
+  focus = createFocus({ el: $('focus'), catalog: state.bundle.catalog, queryFields: state.bundle.queryFields || [], env: { ui, actions }, getBoardId: () => state.boardId, onChange: onFocusChange, onBack: leaveFocus });
   chrome = createChrome({
     catalog: state.bundle.catalog, now: nowMs,
     onRange: setRange,
