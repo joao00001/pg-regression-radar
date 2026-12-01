@@ -17,7 +17,7 @@ spec:
     mode: shadow   # or "enforce"
 ```
 
-Decisions appear in the manager log (`attribution (shadow): decision, not executed`, `attribution (enforce): verdict served…` when a decision is enforced, or `attribution (enforce): decision below the acting threshold…` for an alert or nothing in enforce mode) and in the metric `pg_regression_radar_attribution_shadow_decisions_total{action,grade}`. It requires the watch to scrape its own collector (not a Prometheus sample source).
+Decisions appear in the manager log (`attribution (shadow): decision, not executed`, `attribution (enforce): verdict served…` when a decision is enforced, or `attribution (enforce): decision below the acting threshold…` for an alert or nothing in enforce mode; each also says which query it rests on, see [`BelowActingThreshold`](troubleshooting/reasons.md#belowactingthreshold)) and in the metric `pg_regression_radar_attribution_shadow_decisions_total{action,grade}`. It requires the watch to scrape its own collector (not a Prometheus sample source).
 
 ```mermaid
 flowchart TB

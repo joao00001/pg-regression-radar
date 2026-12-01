@@ -17,6 +17,7 @@ package controller
 import (
 	"context"
 	"log/slog"
+	"math"
 	"strings"
 	"sync"
 	"time"
@@ -236,6 +237,7 @@ func (s *shadowTracker) tick(now time.Time) {
 				"action", string(d.Action), "verdict", string(d.Verdict()), "wanted", string(d.Wanted), "grade", string(d.Grade),
 				"impact", d.Impact, "attribution", rec.Assessment.Attribution, "reasons", d.Reasons,
 			}
+			attrs = append(attrs, evidenceAttrs(rec.Assessment)...)
 			switch {
 			case d.Enforced:
 				s.logger.Info("attribution (enforce): verdict served to the rollout controller",
@@ -452,4 +454,37 @@ func contains(list []string, v string) bool {
 		}
 	}
 	return false
+}
+
+// evidenceAttrs says what a decision rests on, so a decision that did not act can
+// be explained from the log alone: how much of the workload could be tested and,
+// for a regression, the query that adds the most database time and how it was
+// judged (the method, the grade, the ratio with its lower bound, its share of the
+// database's time and how many post-deploy samples it had). A figure that is not
+// a number is left out rather than written as zero.
+func evidenceAttrs(a attribution.Assessment) []any {
+	out := []any{"tested", a.Tested, "regressed", a.Regressed}
+	num := func(name string, x float64) {
+		if !math.IsNaN(x) && !math.IsInf(x, 0) {
+			out = append(out, name, x)
+		}
+	}
+	num("coverage", a.Coverage)
+	v, ok := a.Lead()
+	if !ok {
+		return out
+	}
+	out = append(out, "lead", v.Key, "leadMethod", v.Method, "leadGrade", string(v.Grade))
+	num("leadRatio", v.Ratio)
+	num("leadRatioLow", v.RatioLow)
+	num("leadShare", v.ImpactShare)
+	out = append(out, "leadPostSamples", v.PostN)
+	if len(v.Flags) > 0 {
+		flags := make([]string, len(v.Flags))
+		for i, f := range v.Flags {
+			flags[i] = string(f)
+		}
+		out = append(out, "leadFlags", flags)
+	}
+	return out
 }
