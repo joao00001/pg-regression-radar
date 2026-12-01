@@ -45,7 +45,7 @@ pg-regression-radar dashboard --namespace <manager-namespace> --open
 
 | The page says | Cause | Fix |
 |---|---|---|
-| *Reconnecting* | the leader changed, or the port-forward dropped | wait; the command finds the new leader. The terminal logs `dashboard: cannot reach the manager`, then `dashboard: connected to the manager` |
+| *Reconnecting* | the leader changed, the port-forward dropped, or the manager is not answering (it is restarting, or it was killed: `kubectl get pods` shows a recent `RESTARTS`) | wait; the command finds the leader and tries again, waiting longer each time (1 s up to 15 s). The terminal logs `dashboard: cannot reach the manager` once for the outage, then `dashboard: connected to the manager` as soon as the manager answers. A manager that restarted has lost its in-memory history, so the page shows what it has seen since |
 | *Incompatible* | the manager speaks an Observe API version this dashboard does not | upgrade the CLI to the manager's release; the page names the versions it supports |
 | *No deploys in this time range* | no deploy has been registered, or it is not 10 minutes old yet | widen the range; check [A deploy never shows up](deploy-sources.md#a-deploy-never-shows-up) |
 | history is not being recorded | the history store is down | [`HistoryNotRecording`](reasons.md#historynotrecording). Decisions are unaffected |

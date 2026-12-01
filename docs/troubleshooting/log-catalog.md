@@ -244,8 +244,9 @@ The read-only API and the `pg-regression-radar dashboard` command.
 
 | Level | Message | Fields | What it means and what to do |
 |---|---|---|---|
-| warn | `dashboard: cannot reach the manager` | `err` | `pg-regression-radar dashboard` lost its port-forward to the manager. It retries. Check that the manager pod runs and that you may `get pods` and port-forward. |
-| info | `dashboard: connected to the manager` | `pod` | The dashboard is connected to the manager pod `pod`. |
+| warn | `dashboard: cannot reach the manager` | `err` | `pg-regression-radar dashboard` has no working connection to the manager. It retries, waiting longer each time (up to 15 s), and says it once per outage. `err` says why: *the manager did not answer through the port-forward* means the pod is there and the manager is not (restarting, or killed: check the pod's `RESTARTS`); a message about `create pods/portforward` means that permission is missing. Check that the manager pod runs and that you may `get pods` and port-forward. |
+| debug | `dashboard: the manager did not answer` | `pod` `err` | The port-forward is up and the manager did not answer the dashboard's version request. `err` has the detail (refused, reset, timed out, or a 5xx answer). The warning above says it once; this line is every attempt. |
+| info | `dashboard: connected to the manager` | `pod` | The dashboard is connected to the manager pod `pod`. It is said when the manager has answered, not when the port-forward opens. |
 | info | `dashboard: the leader changed` | `from` `to` | The leader moved from one manager pod to another and the dashboard followed it. |
 | error | `dashboardapi: list deploys failed` | `err` | The dashboard API could not read deploys from its store. The request gets `500`. |
 | error | `dashboardapi: list query ids failed` | `err` | The dashboard API could not list query ids. The request gets `500`. |
