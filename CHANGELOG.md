@@ -32,6 +32,14 @@ build` as described above.
 
 <!-- towncrier release notes start -->
 
+## v1.9.4 - 2026-12-01
+
+### Fixes
+
+- Made the attribution engine's decision lines say which query they rest on and how it was judged (`lead`, `leadMethod`, `leadGrade`, `leadRatio`, `leadRatioLow`, `leadShare`), so a regression that did not act can be explained from the log alone. (#272)
+- Fixed the dashboard saying it was connected while the manager was restarting: it now waits for the manager to answer before reporting a connection, backs off while the manager is down, and only suggests checking the port-forward permission when the cluster actually refused it. (#274)
+
+
 ## v1.9.3 - 2026-12-01
 
 ### Fixes
